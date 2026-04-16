@@ -1,0 +1,39 @@
+{
+  "mcpServers": {
+    "shadcn": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@jpisnice/shadcn-ui-mcp-server"
+      ]
+    }
+  },
+  "$version": 3,
+  "permissions": {
+    "allow": [
+      "Bash(python *)",
+      "Bash(pip install *)",
+      "Bash(del *)",
+      "Bash(d *)",
+      "Bash(@if *)",
+      "Bash(taskkill *)",
+      "Bash(docker logs *)",
+      "Bash(docker ps *)",
+      "Bash(tasklist)",
+      "Bash(findstr *)",
+      "Bash(docker-compose *)",
+      "Bash(docker exec *)",
+      "Bash(rmdir *)",
+      "Bash(set *)",
+      "Bash(setx *)",
+      "Bash(curl *)",
+      "Bash(type *)",
+      "Bash(powershell *)",
+      "Bash(dir *)",
+      "Bash(docker images *)",
+      "Bash(docker run *)",
+      "Bash(ping *)",
+      "Bash(docker start *)"
+    ]
+  }
+}

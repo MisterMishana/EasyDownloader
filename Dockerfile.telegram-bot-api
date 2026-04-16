@@ -1,0 +1,14 @@
+FROM alpine:3.19
+
+ARG BOT_API_VERSION=9.5
+
+RUN apk add --no-cache wget
+
+RUN wget -q "https://github.com/tdlib/telegram-bot-api/releases/download/v${BOT_API_VERSION}/telegram-bot-api-${BOT_API_VERSION}-linux-amd64.tar.gz" \
+    && tar -xzf "telegram-bot-api-${BOT_API_VERSION}-linux-amd64.tar.gz" \
+    && rm "telegram-bot-api-${BOT_API_VERSION}-linux-amd64.tar.gz"
+
+EXPOSE 8081
+
+ENTRYPOINT ["./telegram-bot-api/telegram-bot-api"]
+CMD ["--http-port=8081", "--local"]
