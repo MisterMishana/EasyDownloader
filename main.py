@@ -40,31 +40,33 @@ async def start_handler(msg: Message):
     )
 
 
+from aiogram import Bot
+from aiogram.client.default import DefaultBotProperties
+from aiogram.client.session.aiohttp import AiohttpSession
+from aiogram.client.telegram import TelegramAPIServer
+from aiogram.enums import ParseMode
+
 def create_bot() -> Bot:
+    # 🔥 ВАЖНО: передаём просто число (секунды), а не ClientTimeout!
+    http_timeout = 900.0  # 15 минут
+    
     if settings.LOCAL_BOT_API_URL:
-        # ⚠️ ВАЖНО: is_local=True включает режим работы с локальными путями к файлам
         api = TelegramAPIServer.from_base(
             settings.LOCAL_BOT_API_URL.rstrip("/"),
-            is_local=True 
+            is_local=True
         )
-        # Таймаут 900 секунд (15 минут) для больших файлов (2 ГБ)
-        session = AiohttpSession(api=api, timeout=900.0)
-        log.info(f"Using local Bot API: {settings.LOCAL_BOT_API_URL} (is_local=True)")
-        log.info(f"HTTP timeout set to 900s (15 minutes)")
-        return Bot(
-            token=settings.BOT_TOKEN,
-            session=session,
-            default=DefaultBotProperties(parse_mode=ParseMode.HTML),
-        )
+        session = AiohttpSession(api=api, timeout=http_timeout)
+        log.info(f"Using local Bot API: {settings.LOCAL_BOT_API_URL} (timeout={http_timeout}s)")
     else:
-        log.info("Using standard Telegram API")
-        return Bot(
-            token=settings.BOT_TOKEN,
-            default=DefaultBotProperties(parse_mode=ParseMode.HTML),
-        )
+        session = AiohttpSession(timeout=http_timeout)
+        log.info(f"Using standard Telegram API (timeout={http_timeout}s)")
+    
+    return Bot(
+        token=settings.BOT_TOKEN,
+        session=session,
+        default=DefaultBotProperties(parse_mode=ParseMode.HTML),
+    )
 
-
-# Создаём Dispatcher один раз на уровне модуля
 storage = MemoryStorage()
 dp = Dispatcher(storage=storage)
 

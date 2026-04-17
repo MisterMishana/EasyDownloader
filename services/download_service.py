@@ -150,24 +150,21 @@ class DownloadService:
         max_retries: int = 3,
     ) -> tuple[bool, str]:
         """
-        Отправка скачанного файла пользователю.
-        Работает с обычным API и Local Bot API (is_local=True).
+        Отправка скачанного файла пользователю с детальным логированием.
         """
         import asyncio
+        import time
         from aiogram.types import FSInputFile
         
         last_error = None
-        
-        # 1. Резолвим абсолютный путь к файлу
         file_path = filepath.resolve()
         
-        # 2. Проверяем существование файла
+        # 🔹 Базовые проверки
         if not file_path.exists():
             logger.error(f"❌ File not found: {file_path}")
             return False, "❌ Файл не найден на диске"
         
-        # 3. Проверяем лимиты размера
-        is_local = bot.session.api.is_local
+        is_local = getattr(bot.session.api, 'is_local', False)
         max_size = MAX_LOCAL_API_BYTES if is_local else MAX_STD_API_BYTES
         
         if filesize > max_size:
@@ -176,45 +173,78 @@ class DownloadService:
             logger.warning(f"❌ File too large: {actual_mb} MB > {limit_mb} MB")
             return False, f"❌ Файл слишком большой ({actual_mb} МБ > {limit_mb} МБ)"
 
+        # 🔹 Логирование сессии (для отладки)
+        session_timeout = getattr(bot.session, 'timeout', 'unknown')
+        logger.info(f"🔍 Session config: is_local={is_local}, timeout={session_timeout}")
+
         for attempt in range(1, max_retries + 1):
             try:
-                logger.info(f"📤 Sending: {file_path.name} | Attempt {attempt} | Size: {filesize} bytes | is_local={is_local}")
+                # 🚀 СТАРТ ОТПРАВКИ
+                start_time = time.time()
+                file_size_mb = filesize / (1024 * 1024)
+                logger.info(f"📤 [{attempt}/{max_retries}] START: {filepath.name} | {file_size_mb:.2f} MB | chat_id={chat_id}")
                 
                 safe_caption = title.replace("<", "").replace(">", "").replace("&", "").replace("|", "")
+                input_file = FSInputFile(path=str(file_path), filename=filepath.name)
 
-                # ✅ УНИВЕРСАЛЬНОЕ РЕШЕНИЕ: FSInputFile
-                # - С обычным API: aiogram загрузит файл в Telegram
-                # - С Local API (is_local=True): aiogram передаст путь напрямую
-                input_file = FSInputFile(path=str(file_path))
-
+                # 📡 Отправка
                 if filepath.suffix.lower() == ".mp3":
+                    logger.info(f"⬆️ Sending as audio...")
                     msg = await bot.send_audio(
                         chat_id=chat_id,
                         audio=input_file,
                         caption=safe_caption,
                     )
                     file_id = msg.audio.file_id
+                    file_type = "audio"
                 else:
+                    logger.info(f"⬆️ Sending as document...")
                     msg = await bot.send_document(
                         chat_id=chat_id,
                         document=input_file,
                         caption=safe_caption,
                     )
                     file_id = msg.document.file_id
+                    file_type = "document"
 
-                logger.info(f"✅ File sent successfully | file_id: {file_id}")
+                # ✅ УСПЕШНО
+                elapsed = time.time() - start_time
+                speed_mbps = (filesize / 1024 / 1024) / elapsed * 8 if elapsed > 0 else 0
+                logger.info(
+                    f"✅ SUCCESS: {filepath.name} | "
+                    f"Time: {elapsed:.1f}s | "
+                    f"Speed: {speed_mbps:.2f} Mbps | "
+                    f"Type: {file_type} | "
+                    f"file_id: {file_id}"
+                )
                 return True, file_id
 
             except Exception as e:
-                last_error = str(e)
-                logger.warning(f"⚠️ Attempt {attempt} failed: {last_error}")
+                elapsed = time.time() - start_time if 'start_time' in locals() else 0
+                last_error = f"{type(e).__name__}: {str(e)}"
                 
-                if "Unsupported URL protocol" in last_error:
-                    logger.error("💡 Hint: Check if bot is initialized with is_local=True in main.py")
+                # ❌ ОШИБКА
+                logger.warning(
+                    f"⚠️ FAILED [{attempt}/{max_retries}]: {filepath.name} | "
+                    f"Elapsed: {elapsed:.1f}s | "
+                    f"Error: {last_error}"
+                )
+                
+                # 🔍 Детали для частых ошибок
+                if "ServerDisconnected" in last_error:
+                    logger.error("💡 Hint: Local Bot API server may have crashed. Check docker logs.")
+                elif "timeout" in last_error.lower():
+                    logger.error("💡 Hint: Increase timeout in AiohttpSession (current: {session_timeout})")
+                elif "Unsupported URL protocol" in last_error:
+                    logger.error("💡 Hint: Check is_local=True and file path format for Docker")
                 
                 if attempt < max_retries:
-                    await asyncio.sleep(2 ** attempt)
+                    wait_time = 2 ** attempt
+                    logger.info(f"🔄 Retrying in {wait_time}s...")
+                    await asyncio.sleep(wait_time)
 
+        # 🔴 ВСЕ ПОПЫТКИ ИСЧЕРПАНЫ
+        logger.error(f"❌ FINAL FAIL: {filepath.name} after {max_retries} attempts | Last error: {last_error}")
         return False, f"❌ Ошибка отправки после {max_retries} попыток: {last_error}"
 
 

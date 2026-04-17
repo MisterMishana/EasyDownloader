@@ -16,6 +16,14 @@ logger = logging.getLogger(__name__)
 class ContentService:
     """Сервис для управления контентом и историей скачиваний."""
 
+  
+    @staticmethod
+    async def create(session: AsyncSession, **kwargs):
+        item = ContentModel(**kwargs)
+        session.add(item)
+        await session.commit()  
+        await session.refresh(item) 
+        return item
     @staticmethod
     async def get_video_by_id(session: AsyncSession, content_id: int) -> Optional[ContentModel]:
         """Получение записи по ID."""
